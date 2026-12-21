@@ -6,6 +6,7 @@ using System.Linq;
 using System.Windows.Forms;
 using CadDevLoader.Shared.Commands;
 using CadDevLoader.Shared.Data;
+using CadDevLoader.Shared.IO;
 using CadDevLoader.Shared.Localization;
 using CadDevLoader.Shared.Logging;
 using CadDevLoader.Shared.Settings;
@@ -278,26 +279,27 @@ namespace CadDevLoader.Shared.UI
             LoadedPlugin plugin = GetCurrentPlugin?.Invoke();
             string path = plugin != null ? plugin.SourcePath : SettingsStore.ReadLastDll();
             
-            _dllInfo.Text = String.IsNullOrWhiteSpace(path) ? L10n.T("Chưa chọn DLL", "No DLL selected") : Path.GetFileName(path);
+            bool hasDll = !String.IsNullOrWhiteSpace(path) && LongPathHelper.FileExists(path);
+            
+            _dllInfo.Text = String.IsNullOrWhiteSpace(path) ? L10n.T("Chưa chọn DLL", "No DLL selected") : LongPathHelper.GetFileName(path);
             
             if (plugin != null) _buildInfo.Text = plugin.Commands.Count + L10n.T(" lệnh · Reload ", " commands · Reloaded ") + plugin.LoadedAt.ToString("HH:mm:ss");
-            else if (!String.IsNullOrWhiteSpace(path) && File.Exists(path)) _buildInfo.Text = L10n.T("Đã nhớ DLL · Build ", "Remembered DLL · Build ") + File.GetLastWriteTime(path).ToString("HH:mm:ss");
+            else if (hasDll) _buildInfo.Text = L10n.T("Đã nhớ DLL · Build ", "Remembered DLL · Build ") + LongPathHelper.GetLastWriteTime(path).ToString("HH:mm:ss");
             else _buildInfo.Text = L10n.T("Chọn DLL để bắt đầu phát triển", "Choose a DLL to start developing");
             
             if (_statusDot != null)
             {
                 _statusDot.Text = plugin != null
                     ? L10n.T("● ĐÃ NẠP", "● LOADED")
-                    : (!String.IsNullOrWhiteSpace(path) && File.Exists(path) ? L10n.T("● ĐÃ NHỚ", "● SAVED") : L10n.T("○ CHƯA NẠP", "○ NOT LOADED"));
+                    : (hasDll ? L10n.T("● ĐÃ NHỚ", "● SAVED") : L10n.T("○ CHƯA NẠP", "○ NOT LOADED"));
                 _statusDot.ForeColor = plugin != null
                     ? Color.FromArgb(80, 215, 154)
-                    : (!String.IsNullOrWhiteSpace(path) && File.Exists(path) ? Color.FromArgb(255, 205, 72) : Color.FromArgb(145, 158, 180));
+                    : (hasDll ? Color.FromArgb(255, 205, 72) : Color.FromArgb(145, 158, 180));
             }
             
             if (_reloadButton != null)
             {
-                bool hasDll = !String.IsNullOrWhiteSpace(path) && File.Exists(path);
-                bool hasNewBuild = hasDll && CadDevLoader.Shared.Watching.BuildWatcher.ObservedWriteUtc != DateTime.MinValue && File.GetLastWriteTimeUtc(path) > CadDevLoader.Shared.Watching.BuildWatcher.ObservedWriteUtc;
+                bool hasNewBuild = hasDll && CadDevLoader.Shared.Watching.BuildWatcher.ObservedWriteUtc != DateTime.MinValue && LongPathHelper.GetLastWriteTimeUtc(path) > CadDevLoader.Shared.Watching.BuildWatcher.ObservedWriteUtc;
                 _reloadButton.Text = !hasDll
                     ? L10n.T("+ CHỌN DLL", "+ CHOOSE DLL")
                     : (hasNewBuild ? L10n.T("● BUILD MỚI — RELOAD", "● NEW BUILD — RELOAD") : L10n.T("↻ RELOAD BẢN BUILD MỚI", "↻ RELOAD LATEST BUILD"));

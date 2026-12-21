@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using System.Linq;
+using CadDevLoader.Shared.IO;
 using CadDevLoader.Shared.Localization;
 using CadDevLoader.Shared.Logging;
 using Autodesk.AutoCAD.ApplicationServices;
@@ -12,16 +13,46 @@ namespace CadDevLoader.Shared.Loader
     {
         public static string CreateCacheDirectory(string sourcePath)
         {
-            string name = Path.GetFileNameWithoutExtension(sourcePath);
-            string stamp = DateTime.Now.ToString("yyyyMMdd_HHmmss_fff");
-            string root = Path.Combine(
-                Path.GetTempPath(),
+            string folderKey = BuildShortFolderKey(sourcePath);
+            string stamp = DateTime.Now.ToString("yyMMdd_HHmmss_fff");
+            string root = LongPathHelper.Combine(
+                LongPathHelper.GetTempPath(),
                 "CadDevLoader",
                 GetAutoCadVersion(),
-                name);
-            string directory = Path.Combine(root, stamp);
-            Directory.CreateDirectory(directory);
+                folderKey);
+            string directory = LongPathHelper.Combine(root, stamp);
+            LongPathHelper.CreateDirectory(directory);
             return directory;
+        }
+
+        private static string BuildShortFolderKey(string sourcePath)
+        {
+            string rawName = LongPathHelper.GetFileNameWithoutExtension(sourcePath) ?? "";
+            char[] sanitized = new char[Math.Min(rawName.Length, 16)];
+            int count = 0;
+            for (int i = 0; i < rawName.Length && count < 16; i++)
+            {
+                char c = rawName[i];
+                if ((c >= 'A' && c <= 'Z') ||
+                    (c >= 'a' && c <= 'z') ||
+                    (c >= '0' && c <= '9') ||
+                    c == '-' ||
+                    c == '_')
+                {
+                    sanitized[count++] = c;
+                }
+            }
+
+            string prefix = count > 0 ? new string(sanitized, 0, count) : "plugin";
+            string normalized = LongPathHelper.GetFullPath(sourcePath).ToUpperInvariant();
+            uint hash = 2166136261u;
+            for (int i = 0; i < normalized.Length; i++)
+            {
+                hash ^= normalized[i];
+                hash *= 16777619u;
+            }
+
+            return prefix + "_" + hash.ToString("X8");
         }
 
         private static string GetAutoCadVersion()
@@ -42,13 +73,13 @@ namespace CadDevLoader.Shared.Loader
             string[] hostAssemblies = { "AcCoreMgd", "AcMgd", "AcDbMgd", "AcCui", "AcWindows", "AdWindows" };
             foreach (string pattern in patterns)
             {
-                foreach (string file in Directory.GetFiles(sourceDirectory, pattern))
+                foreach (string file in LongPathHelper.GetFiles(sourceDirectory, pattern))
                 {
-                    string runtimeName = Path.GetFileNameWithoutExtension(file);
+                    string runtimeName = LongPathHelper.GetFileNameWithoutExtension(file);
                     if (hostAssemblies.Any(name => String.Equals(name, runtimeName, StringComparison.OrdinalIgnoreCase)))
                         continue;
-                    string destination = Path.Combine(targetDirectory, Path.GetFileName(file));
-                    File.Copy(file, destination, true);
+                    string destination = LongPathHelper.Combine(targetDirectory, LongPathHelper.GetFileName(file));
+                    LongPathHelper.CopyFile(file, destination, true);
                 }
             }
         }
@@ -57,12 +88,12 @@ namespace CadDevLoader.Shared.Loader
         {
             try
             {
-                string root = Path.Combine(Path.GetTempPath(), "CadDevLoader");
+                string root = LongPathHelper.Combine(LongPathHelper.GetTempPath(), "CadDevLoader");
                 int removed = 0;
                 
-                if (Directory.Exists(root))
+                if (LongPathHelper.DirectoryExists(root))
                 {
-                    string[] directories = Directory.GetDirectories(root, "*", SearchOption.AllDirectories)
+                    string[] directories = LongPathHelper.GetDirectories(root, true)
                         .OrderByDescending(path => path.Length)
                         .ToArray();
                     foreach (string directory in directories)
@@ -74,14 +105,14 @@ namespace CadDevLoader.Shared.Loader
 
                         try
                         {
-                            if (Directory.GetFiles(directory, "*.dll", SearchOption.TopDirectoryOnly).Length > 0)
+                            if (LongPathHelper.GetFiles(directory, "*.dll").Length > 0)
                             {
-                                Directory.Delete(directory, true);
+                                LongPathHelper.DeleteDirectory(directory, true);
                                 removed++;
                             }
-                            else if (Directory.GetFileSystemEntries(directory).Length == 0)
+                            else if (!LongPathHelper.HasAnyFileSystemEntries(directory))
                             {
-                                Directory.Delete(directory, false);
+                                LongPathHelper.DeleteDirectory(directory, false);
                             }
                         }
                         catch { }

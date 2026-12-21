@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using System.Windows.Forms;
+using CadDevLoader.Shared.IO;
 using CadDevLoader.Shared.Settings;
 
 namespace CadDevLoader.Shared.Watching
@@ -32,16 +33,16 @@ namespace CadDevLoader.Shared.Watching
 
         public static void ResetObservedTime(string path)
         {
-            if (File.Exists(path))
+            if (LongPathHelper.FileExists(path))
             {
-                ObservedWriteUtc = File.GetLastWriteTimeUtc(path);
+                ObservedWriteUtc = LongPathHelper.GetLastWriteTimeUtc(path);
             }
         }
 
         private static void CheckForNewBuild(string path)
         {
-            if (String.IsNullOrWhiteSpace(path) || !File.Exists(path)) return;
-            DateTime writeUtc = File.GetLastWriteTimeUtc(path);
+            if (String.IsNullOrWhiteSpace(path) || !LongPathHelper.FileExists(path)) return;
+            DateTime writeUtc = LongPathHelper.GetLastWriteTimeUtc(path);
             if (ObservedWriteUtc == DateTime.MinValue) ObservedWriteUtc = writeUtc;
             if (writeUtc <= ObservedWriteUtc) return;
             

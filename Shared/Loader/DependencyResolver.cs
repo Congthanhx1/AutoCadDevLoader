@@ -2,6 +2,7 @@ using System;
 using System.IO;
 using System.Linq;
 using System.Reflection;
+using CadDevLoader.Shared.IO;
 using CadDevLoader.Shared.Localization;
 using CadDevLoader.Shared.Logging;
 
@@ -33,9 +34,9 @@ namespace CadDevLoader.Shared.Loader
                     return loaded;
                 }
 
-                string candidate = Path.Combine(cacheDirectory, simpleName + ".dll");
-                if (!File.Exists(candidate)) return null;
-                return Assembly.Load(File.ReadAllBytes(candidate));
+                string candidate = LongPathHelper.Combine(cacheDirectory, simpleName + ".dll");
+                if (!LongPathHelper.FileExists(candidate)) return null;
+                return Assembly.Load(LongPathHelper.ReadAllBytes(candidate));
             }
             catch (Exception exception)
             {

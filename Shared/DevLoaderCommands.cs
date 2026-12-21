@@ -8,6 +8,7 @@ using Autodesk.AutoCAD.EditorInput;
 using Autodesk.AutoCAD.Runtime;
 using CadDevLoader.Shared.Commands;
 using CadDevLoader.Shared.Data;
+using CadDevLoader.Shared.IO;
 using CadDevLoader.Shared.Loader;
 using CadDevLoader.Shared.Localization;
 using CadDevLoader.Shared.Logging;
@@ -42,7 +43,7 @@ namespace CadDevLoader
             if (SettingsStore.AutoReload)
             {
                 string path = SettingsStore.ReadLastDll();
-                if (!String.IsNullOrWhiteSpace(path) && File.Exists(path))
+                if (!String.IsNullOrWhiteSpace(path) && LongPathHelper.FileExists(path))
                 {
                     BuildWatcher.ResetObservedTime(path);
                 }
@@ -74,9 +75,16 @@ namespace CadDevLoader
             {
                 dialog.Filter = L10n.T("AutoCAD Plug-ins (*.dll)|*.dll|Tất cả (*.*)|*.*", "AutoCAD Plug-ins (*.dll)|*.dll|All files (*.*)|*.*");
                 dialog.Title = L10n.T("Chọn DLL plugin development", "Select development plug-in DLL");
-                dialog.InitialDirectory = SettingsStore.ReadLastDll() != null 
-                    ? Path.GetDirectoryName(SettingsStore.ReadLastDll()) 
+                string lastDll = SettingsStore.ReadLastDll();
+                string initialDir = !String.IsNullOrWhiteSpace(lastDll)
+                    ? LongPathHelper.GetDirectoryName(lastDll)
                     : "";
+                if (!String.IsNullOrWhiteSpace(initialDir) &&
+                    initialDir.Length < 248 &&
+                    LongPathHelper.DirectoryExists(initialDir))
+                {
+                    dialog.InitialDirectory = initialDir;
+                }
 
                 if (dialog.ShowDialog() == DialogResult.OK)
                     sourcePath = dialog.FileName;
@@ -183,8 +191,8 @@ namespace CadDevLoader
             bool committed = false;
             try
             {
-                string fullSourcePath = Path.GetFullPath(sourcePath);
-                if (!File.Exists(fullSourcePath))
+                string fullSourcePath = LongPathHelper.GetFullPath(sourcePath);
+                if (!LongPathHelper.FileExists(fullSourcePath))
                     throw new FileNotFoundException(L10n.T("Không tìm thấy DLL plugin.", "Plug-in DLL was not found."), fullSourcePath);
 
                 lock (SyncRoot)
@@ -199,7 +207,7 @@ namespace CadDevLoader
                     _dependencyResolver = null;
                 }
 
-                string sourceDirectory = Path.GetDirectoryName(fullSourcePath);
+                string sourceDirectory = LongPathHelper.GetDirectoryName(fullSourcePath);
                 string cacheDirectory = CacheManager.CreateCacheDirectory(fullSourcePath);
                 CacheManager.CopyRuntimeFiles(sourceDirectory, cacheDirectory);
 
@@ -209,13 +217,13 @@ namespace CadDevLoader
                 };
                 AppDomain.CurrentDomain.AssemblyResolve += nextResolver;
 
-                string loadedPath = Path.Combine(cacheDirectory, Path.GetFileName(fullSourcePath));
+                string loadedPath = LongPathHelper.Combine(cacheDirectory, LongPathHelper.GetFileName(fullSourcePath));
                 AppDomain.CurrentDomain.SetData("CadDevLoader.SourcePath", fullSourcePath);
                 AppDomain.CurrentDomain.SetData("CadDevLoader.CacheDirectory", cacheDirectory);
-                byte[] assemblyBytes = File.ReadAllBytes(loadedPath);
-                string pdbPath = Path.ChangeExtension(loadedPath, ".pdb");
-                Assembly assembly = File.Exists(pdbPath)
-                    ? Assembly.Load(assemblyBytes, File.ReadAllBytes(pdbPath))
+                byte[] assemblyBytes = LongPathHelper.ReadAllBytes(loadedPath);
+                string pdbPath = LongPathHelper.ChangeExtension(loadedPath, ".pdb");
+                Assembly assembly = LongPathHelper.FileExists(pdbPath)
+                    ? Assembly.Load(assemblyBytes, LongPathHelper.ReadAllBytes(pdbPath))
                     : Assembly.Load(assemblyBytes);
                 var commands = PluginLoader.DiscoverCommands(assembly);
                 string cleanupAssemblyName = previous != null
@@ -309,7 +317,7 @@ namespace CadDevLoader
             lock (SyncRoot) path = _current?.SourcePath;
             if (String.IsNullOrWhiteSpace(path)) path = SettingsStore.ReadLastDll();
 
-            if (!String.IsNullOrWhiteSpace(path) && File.Exists(path))
+            if (!String.IsNullOrWhiteSpace(path) && LongPathHelper.FileExists(path))
                 CommandExecutor.QueueCommand("DEVRELOAD");
             else
                 CommandExecutor.QueueCommand("DEVLOAD");
@@ -324,7 +332,7 @@ namespace CadDevLoader
                 lock (SyncRoot) path = _current?.SourcePath;
                 if (String.IsNullOrWhiteSpace(path)) path = SettingsStore.ReadLastDll();
 
-                if (!String.IsNullOrWhiteSpace(path) && File.Exists(path))
+                if (!String.IsNullOrWhiteSpace(path) && LongPathHelper.FileExists(path))
                     document.SendStringToExecute("DEVRELOAD ", true, false, false);
                 else
                     document.SendStringToExecute("DEVLOAD ", true, false, false);
@@ -337,7 +345,7 @@ namespace CadDevLoader
             lock (SyncRoot)
             {
                 if (_current != null)
-                    activeDir = Path.GetDirectoryName(_current.LoadedPath);
+                    activeDir = LongPathHelper.GetDirectoryName(_current.LoadedPath);
             }
             CacheManager.CleanOldCaches(activeDir, WriteLine);
         }
